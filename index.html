@@ -1080,6 +1080,12 @@ async function reorderItem(draggedId, targetId){
   await batch.commit();
 }
 
+let namedStage = {}; // προσωρινές ποσότητες ανά πελάτη (στην καρτέλα Φιάλες), ώστε να μη μπερδεύονται
+function stageFor(el){
+  const sec = el.closest ? el.closest("[data-named-client]") : null;
+  if(sec){ const c = sec.dataset.namedClient; return (namedStage[c] = namedStage[c] || {}); }
+  return namedBottleCartQty; // αναδυόμενο παράθυρο πελάτη
+}
 function onRootChange(e){
   const el = e.target.closest("[data-action]");
   if(!el) return;
@@ -1089,7 +1095,7 @@ function onRootChange(e){
     setOrderBottleQty(el.dataset.order, el.dataset.code, val);
   } else if(el.dataset.action === "namedcart-bottle-set"){
     const val = Math.max(0, Math.round(Number(el.value)) || 0);
-    namedBottleCartQty[el.dataset.code] = val;
+    stageFor(el)[el.dataset.code] = val;
     refreshNamedCartView();
   } else if(el.dataset.action === "cart-bottle-set"){
     const val = Math.max(0, Math.round(Number(el.value)) || 0);
@@ -1149,10 +1155,10 @@ function onRootClick(e){
   else if(action==="new-order"){ createDraftOrder(state.role); }
   else if(action==="open-transfer-direct"){ transferLines = []; openTransferFormModal(state.role); }
   else if(action==="open-named-client"){ namedBottleCartQty = {}; openNamedClientBottlesModal(el.dataset.order, el.dataset.client); }
-  else if(action==="namedcart-bottle-inc"){ namedBottleCartQty[el.dataset.code] = Math.max(0, Number(namedBottleCartQty[el.dataset.code]||0)+1); refreshNamedCartView(); }
-  else if(action==="namedcart-bottle-dec"){ namedBottleCartQty[el.dataset.code] = Math.max(0, Number(namedBottleCartQty[el.dataset.code]||0)-1); refreshNamedCartView(); }
-  else if(action==="namedcart-bottle-quick"){ namedBottleCartQty[el.dataset.code] = Math.max(0, Number(namedBottleCartQty[el.dataset.code]||0)+Number(el.dataset.amt)); refreshNamedCartView(); }
-  else if(action==="namedcart-bottle-clear"){ namedBottleCartQty[el.dataset.code] = 0; refreshNamedCartView(); }
+  else if(action==="namedcart-bottle-inc"){ const st=stageFor(el); st[el.dataset.code] = Math.max(0, Number(st[el.dataset.code]||0)+1); refreshNamedCartView(); }
+  else if(action==="namedcart-bottle-dec"){ const st=stageFor(el); st[el.dataset.code] = Math.max(0, Number(st[el.dataset.code]||0)-1); refreshNamedCartView(); }
+  else if(action==="namedcart-bottle-quick"){ const st=stageFor(el); st[el.dataset.code] = Math.max(0, Number(st[el.dataset.code]||0)+Number(el.dataset.amt)); refreshNamedCartView(); }
+  else if(action==="namedcart-bottle-clear"){ stageFor(el)[el.dataset.code] = 0; refreshNamedCartView(); }
   else if(action==="jump-to-named"){ const el2 = document.getElementById(el.dataset.anchor); if(el2) el2.scrollIntoView({behavior:"smooth", block:"start"}); }
   else if(action==="open-bottles-popup"){ openBottlesPopup(el.dataset.order, false); }
   else if(action==="bottles-popup-edit"){ openBottlesPopup(el.dataset.order, true); }
@@ -1722,14 +1728,14 @@ function renderBottlesCategoryContent(){
 
   const namedSectionsHtml = clients.map(name=>{
     const currentClientTotal = namedClientBottleTotal(order, name);
-    const stagedClientTotal = Object.values(namedBottleCartQty).reduce((a,b)=>a+Number(b||0),0);
+    const stagedClientTotal = Object.values(namedStage[name]||{}).reduce((a,b)=>a+Number(b||0),0);
     const inCartClientTotal = Object.values(cartNamedBottles[name]||{}).reduce((a,b)=>a+Number(b||0),0);
     return `
-    <div id="named-section-${namedAnchor(name)}" style="margin-top:32px; padding-top:18px; border-top:2px dashed var(--border);">
+    <div id="named-section-${namedAnchor(name)}" data-named-client="${esc(name)}" style="margin-top:32px; padding-top:18px; border-top:2px dashed var(--border);">
       <div class="section-head"><h2>🛢️ Φιάλες — ${esc(name)}</h2></div>
       <div style="font-size:12px; color:var(--text-faint); margin-bottom:12px;">Ξεχωριστή παραγγελία, δεν μπερδεύεται με τις φιάλες του καταστήματος.<br>Ήδη μέσα: ${currentClientTotal} τεμάχια.${inCartClientTotal>0?` Στο καλάθι αυτή τη στιγμή: ${inCartClientTotal}.`:""} Ρύθμισε παρακάτω τι θέλεις να προσθέσεις τώρα.</div>
-      ${bottleGroupsHtml(namedBottleCartQty, "namedcart-bottle")}
-      <button class="btn btn-primary" style="width:100%; margin-top:14px;" id="addNamedBottlesBtn" data-client="${esc(name)}" ${stagedClientTotal>0?"":"disabled"}>🛒 Προσθήκη στο καλάθι${stagedClientTotal>0?` (${stagedClientTotal})`:""}</button>
+      ${bottleGroupsHtml(namedStage[name]||{}, "namedcart-bottle")}
+      <button class="btn btn-primary add-named-section-btn" style="width:100%; margin-top:14px;" data-client="${esc(name)}" ${stagedClientTotal>0?"":"disabled"}>🛒 Προσθήκη στο καλάθι${stagedClientTotal>0?` (${stagedClientTotal})`:""}</button>
     </div>`;
   }).join("");
 
@@ -1756,17 +1762,19 @@ function renderBottlesCategoryContent(){
     renderBottlesCategoryContent();
   });
 
-  const addNamedBtn = document.getElementById("addNamedBottlesBtn");
-  if(addNamedBtn) addNamedBtn.addEventListener("click", ()=>{
-    const clientName = addNamedBtn.dataset.client;
-    const existing = cartNamedBottles[clientName] || {};
-    Object.entries(namedBottleCartQty).forEach(([code, qty])=>{
-      if(Number(qty)>0) existing[code] = Number(existing[code]||0) + Number(qty);
+  document.querySelectorAll(".add-named-section-btn").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const clientName = btn.dataset.client;
+      const stage = namedStage[clientName] || {};
+      const existing = cartNamedBottles[clientName] || {};
+      Object.entries(stage).forEach(([code, qty])=>{
+        if(Number(qty)>0) existing[code] = Number(existing[code]||0) + Number(qty);
+      });
+      cartNamedBottles[clientName] = existing;
+      namedStage[clientName] = {};
+      updateCartFab();
+      renderBottlesCategoryContent();
     });
-    cartNamedBottles[clientName] = existing;
-    namedBottleCartQty = {};
-    updateCartFab();
-    renderBottlesCategoryContent();
   });
 }
 
