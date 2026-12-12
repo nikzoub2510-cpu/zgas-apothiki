@@ -323,6 +323,11 @@ button{font-family:inherit;}
   max-width:420px; width:100%; padding:24px; box-shadow:var(--shadow);
   max-height:88vh; overflow-y:auto;
 }
+.modal.modal-wide{max-width:min(980px,97vw); max-height:97vh; padding:14px 18px; overflow-y:auto;}
+.modal.modal-wide h3{margin:0 0 4px; font-size:18px;}
+.modal.modal-wide .bottle-row{padding-top:3px; padding-bottom:3px;}
+.modal.modal-wide .bottle-columns{gap:18px;}
+@media (max-width:700px){ .modal.modal-wide{padding:10px; } .modal.modal-wide .bottle-columns{gap:8px;} }
 .modal h3{
   font-family:'Big Shoulders',sans-serif; font-size:20px; text-transform:uppercase;
   margin:0 0 16px; letter-spacing:.02em;
@@ -2588,12 +2593,12 @@ function openNamedClientBottlesModal(orderId, clientName){
   const currentTotal = namedClientBottleTotal(order, clientName);
 
   showModal(`
-    <div class="modal" style="position:relative;">
+    <div class="modal modal-wide" style="position:relative;">
       <button class="close-x" data-action="close-modal">✕</button>
       <h3>Φιάλες — ${esc(clientName)}</h3>
-      <div style="font-size:12px; color:var(--text-faint); margin-bottom:8px;">Ξεχωριστή παραγγελία, δεν μπερδεύεται με τις φιάλες του καταστήματος.<br>Ήδη μέσα: ${currentTotal} τεμάχια. Ρύθμισε παρακάτω τι θέλεις να προσθέσεις τώρα.</div>
+      <div style="font-size:12px; color:var(--text-faint); margin-bottom:6px;">Ξεχωριστή παραγγελία · ήδη μέσα: ${currentTotal} τεμ. · ρύθμισε τι θέλεις να προσθέσεις τώρα.</div>
       ${groupsHtml}
-      <button class="btn btn-primary" style="width:100%; margin-top:14px;" id="addNamedBottlesBtn" ${stagedTotal>0?"":"disabled"}>➕ Προσθήκη στην παραγγελία${stagedTotal>0?` (${stagedTotal})`:""}</button>
+      <button class="btn btn-primary" style="width:100%; margin-top:10px;" id="addNamedBottlesBtn" ${stagedTotal>0?"":"disabled"}>➕ Προσθήκη στην παραγγελία${stagedTotal>0?` (${stagedTotal})`:""}</button>
     </div>
   `);
 
