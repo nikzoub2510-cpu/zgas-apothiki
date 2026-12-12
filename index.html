@@ -1138,6 +1138,7 @@ function onRootClick(e){
   else if(action==="cart-bottle-quick"){ bottleCartQty[el.dataset.code] = Math.max(0, Number(bottleCartQty[el.dataset.code]||0)+Number(el.dataset.amt)); renderBottlesCategoryContent(); }
   else if(action==="cart-bottle-clear"){ bottleCartQty[el.dataset.code] = 0; renderBottlesCategoryContent(); }
   else if(action==="order-add-product"){ openAddOrderProductModal(el.dataset.order); }
+  else if(action==="named-order-qty"){ changeNamedOrderQty(el.dataset.order, el.dataset.client, el.dataset.code, el.dataset.delta); }
   else if(action==="order-line-qty"){ changeOrderLineQty(el.dataset.order, el.dataset.field, el.dataset.idx, Number(el.dataset.delta)); }
   else if(action==="order-remove-product"){ removeOrderProduct(el.dataset.order, el.dataset.idx); }
   else if(action==="order-add-extinguisher"){ openAddExtinguisherModal(el.dataset.order); }
@@ -2311,6 +2312,15 @@ async function setNamedClientBottleQty(orderId, clientName, code, value){
   await updateDoc(doc(state.db, ORDERS_COLLECTION, orderId), {namedClientBottles, updatedAt: new Date().toISOString()});
 }
 
+async function changeNamedOrderQty(orderId, client, code, delta){
+  const order = state.orders.find(o=>o.id===orderId);
+  if(!order || !canEditOrder(order)) return;
+  const map = {...(((order.namedClientBottles||{})[client])||{})};
+  let q = Number(map[code]||0);
+  q = delta === "remove" ? 0 : Math.max(0, q + Number(delta));
+  if(q > 0) map[code] = q; else delete map[code];
+  await updateDoc(doc(state.db, ORDERS_COLLECTION, orderId), {namedClientBottles: {...(order.namedClientBottles||{}), [client]: map}, updatedAt: new Date().toISOString()});
+}
 async function changeOrderLineQty(orderId, field, idx, delta){
   const order = state.orders.find(o=>o.id===orderId);
   if(!order || !canEditOrder(order)) return;
@@ -2591,12 +2601,24 @@ function openNamedClientBottlesModal(orderId, clientName){
 
   const stagedTotal = Object.values(namedBottleCartQty).reduce((a,b)=>a+Number(b||0),0);
   const currentTotal = namedClientBottleTotal(order, clientName);
+  const canEditNamed = canEditOrder(order);
+  const existingRows = BOTTLE_TYPES.filter(b=>Number(clientMap[b.code]||0)>0).map(b=>{
+    const q = Number(clientMap[b.code]);
+    const pv = Math.min(q, Number((((order.prevNamedClientBottles||{})[clientName])||{})[b.code]||0));
+    return `<div class="order-line">
+      <span class="order-line-code">#${esc(bShow(b))}</span>
+      <span class="order-line-name">${esc(b.name)} <b>× ${q}</b>${pv>0?` <span class="prev-tag">↩ ${pv} από προηγούμενη</span>`:""}</span>
+      ${canEditNamed ? `<span class="qty-controls" style="margin-left:6px;"><button class="qty-btn" data-action="named-order-qty" data-order="${order.id}" data-client="${esc(clientName)}" data-code="${b.code}" data-delta="-1">−</button><button class="qty-btn" data-action="named-order-qty" data-order="${order.id}" data-client="${esc(clientName)}" data-code="${b.code}" data-delta="1">+</button></span><button data-action="named-order-qty" data-order="${order.id}" data-client="${esc(clientName)}" data-code="${b.code}" data-delta="remove" style="background:none;border:none;color:var(--warn);cursor:pointer;">✕</button>` : ""}
+    </div>`;
+  }).join("");
+  const existingHtml = existingRows ? `<div style="margin:6px 0 10px; padding:6px 8px; border:1px solid var(--border); border-radius:8px;"><div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-faint); margin-bottom:2px;">Ήδη στην παραγγελία${canEditNamed?" (επεξεργάσιμα)":""}</div>${existingRows}</div>` : "";
 
   showModal(`
     <div class="modal modal-wide" style="position:relative;">
       <button class="close-x" data-action="close-modal">✕</button>
       <h3>Φιάλες — ${esc(clientName)}</h3>
       <div style="font-size:12px; color:var(--text-faint); margin-bottom:6px;">Ξεχωριστή παραγγελία · ήδη μέσα: ${currentTotal} τεμ. · ρύθμισε τι θέλεις να προσθέσεις τώρα.</div>
+      ${existingHtml}
       ${groupsHtml}
       <button class="btn btn-primary" style="width:100%; margin-top:10px;" id="addNamedBottlesBtn" ${stagedTotal>0?"":"disabled"}>➕ Προσθήκη στην παραγγελία${stagedTotal>0?` (${stagedTotal})`:""}</button>
     </div>
