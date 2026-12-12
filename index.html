@@ -1687,6 +1687,7 @@ function bottleGroupsHtml(cartQty, actionPrefix){
   }).join("") + `</div>`;
 }
 
+function namedAnchor(name){ return String(name).split("").map(c=>c.charCodeAt(0).toString(36)).join(""); } // μοναδικό id και για ελληνικά ονόματα
 function slugify(s){
   return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/gi,"_").replace(/^_+|_+$/g,"");
 }
@@ -1708,7 +1709,7 @@ function renderBottlesCategoryContent(){
   const clients = NAMED_CLIENTS[order.store] || [];
   const jumpLinksHtml = clients.map(name=>{
     const total = namedClientBottleTotal(order, name);
-    return `<button class="add-btn" style="justify-content:space-between; display:flex; margin-top:10px;" data-action="jump-to-named" data-anchor="named-section-${slugify(name)}">
+    return `<button class="add-btn" style="justify-content:space-between; display:flex; margin-top:10px;" data-action="jump-to-named" data-anchor="named-section-${namedAnchor(name)}">
       <span>🛢️ Φιάλες — ${esc(name)}</span><span>${total>0?total:""}</span>
     </button>`;
   }).join("");
@@ -1718,7 +1719,7 @@ function renderBottlesCategoryContent(){
     const stagedClientTotal = Object.values(namedBottleCartQty).reduce((a,b)=>a+Number(b||0),0);
     const inCartClientTotal = Object.values(cartNamedBottles[name]||{}).reduce((a,b)=>a+Number(b||0),0);
     return `
-    <div id="named-section-${slugify(name)}" style="margin-top:32px; padding-top:18px; border-top:2px dashed var(--border);">
+    <div id="named-section-${namedAnchor(name)}" style="margin-top:32px; padding-top:18px; border-top:2px dashed var(--border);">
       <div class="section-head"><h2>🛢️ Φιάλες — ${esc(name)}</h2></div>
       <div style="font-size:12px; color:var(--text-faint); margin-bottom:12px;">Ξεχωριστή παραγγελία, δεν μπερδεύεται με τις φιάλες του καταστήματος.<br>Ήδη μέσα: ${currentClientTotal} τεμάχια.${inCartClientTotal>0?` Στο καλάθι αυτή τη στιγμή: ${inCartClientTotal}.`:""} Ρύθμισε παρακάτω τι θέλεις να προσθέσεις τώρα.</div>
       ${bottleGroupsHtml(namedBottleCartQty, "namedcart-bottle")}
@@ -2667,7 +2668,7 @@ function openExtinguishersPopup(orderId, editMode){
 
 /* extra named clients who get their own separate bottle order per store */
 const NAMED_CLIENTS = {
-  xania: ["ΧΑΡΚΙΩΛΑΚΗΣ"],
+  xania: ["ΧΑΡΚΙΩΛΑΚΗΣ", "ΑΝΤΩΝΟΜΑΝΩΛΑΚΗΣ"],
 };
 
 function namedClientBottleTotal(order, clientName){
