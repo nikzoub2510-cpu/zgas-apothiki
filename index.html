@@ -1160,7 +1160,7 @@ function onRootClick(e){
   else if(action==="open-extinguishers-popup"){ openExtinguishersPopup(el.dataset.order, false); }
   else if(action==="extinguishers-popup-edit"){ openExtinguishersPopup(el.dataset.order, true); }
   else if(action==="extinguishers-popup-done"){ closeModal(); }
-  else if(action==="open-order-slip"){ openOrderSlipModal(el.dataset.order); }
+  else if(action==="open-order-slip"){ openOrderSlipModal(el.dataset.order, el.dataset.part || undefined); }
   else if(action==="dismiss-transfer-note"){ deleteTransferNote(el.dataset.note); }
   else if(action==="open-cart"){ openCartModal(); }
   else if(action==="cart-remove"){ productCart.splice(Number(el.dataset.idx),1); openCartModal(); updateCartFab(); }
@@ -2729,11 +2729,12 @@ function orderTilesHtml(order, opts){
 }
 
 /* ---- printable order slip, with totals per section ---- */
-function orderSlipHtml(order){
-  const clients = NAMED_CLIENTS[order.store] || [];
+function orderSlipHtml(order, part){
+  const showMain = !part || part === "__main__";
+  const clients = (NAMED_CLIENTS[order.store] || []).filter(n=>!part || part === n);
   const bottleLines = BOTTLE_TYPES
     .map(b=>{ const q=Number((order.bottles||{})[b.code]||0); const pv=Math.min(q,Number((order.prevBottles||{})[b.code]||0)); return {...b, qty:q, name:b.name+(pv>0?` [↩ ${pv} από προηγούμενη]`:"")}; })
-    .filter(b=>b.qty>0);
+    .filter(b=>b.qty>0 && showMain);
   const bottleTotalQty = bottleLines.reduce((a,b)=>a+b.qty,0);
 
   const namedSections = clients.map(name=>{
@@ -2743,10 +2744,10 @@ function orderSlipHtml(order){
     return {name, lines, total};
   }).filter(s=>s.lines.length>0);
 
-  const products = order.products || [];
+  const products = showMain ? (order.products || []) : [];
   const productsTotalQty = products.reduce((a,p)=>a+Number(p.qty||0),0);
 
-  const extinguishers = order.extinguishers || [];
+  const extinguishers = showMain ? (order.extinguishers || []) : [];
   const extinguishersTotalQty = extinguishers.reduce((a,e)=>a+Number(e.qty||0),0);
 
   const lineRow = (code, name, qty)=>`
@@ -2755,7 +2756,7 @@ function orderSlipHtml(order){
   return `
     <div class="pa-head" style="margin-bottom:10px; column-span:all;">
       <div style="font-size:20px; font-weight:800; font-family:'Big Shoulders',sans-serif; text-transform:uppercase;">Δελτίο Παραγγελίας</div>
-      <div style="font-size:13px; color:var(--text-dim);">${esc(order.storeName)} ${order.createdAt ? "· " + new Date(order.createdAt).toLocaleString("el-GR") : ""}</div>
+      <div style="font-size:13px; color:var(--text-dim);">${esc(order.storeName)}${part && part !== "__main__" ? " — " + esc(part) : ""} ${order.createdAt ? "· " + new Date(order.createdAt).toLocaleString("el-GR") : ""}</div>
     </div>
 
     ${bottleLines.length ? `
@@ -2792,7 +2793,7 @@ function orderSlipHtml(order){
 }
 
 /* εκτύπωση σε μία κόλλα Α4: ξεχωριστό κρυφό iframe, 2 στήλες, αυτόματη σμίκρυνση ώστε να χωράνε ΟΛΑ */
-function printOrder(order){
+function printOrder(order, part){
   const old = document.getElementById("printFrame");
   if(old) old.remove();
   const fr = document.createElement("iframe");
@@ -2816,7 +2817,7 @@ html,body{margin:0; padding:0; background:#fff; font-family:Arial,Helvetica,sans
 .order-line-code{min-width:46px; font-weight:700;}
 .order-line-name{flex:1;}
 .prev-tag{border:1px solid #000; font-size:9px; padding:0 3px; border-radius:6px;}
-</style></head><body><div id="clip" style="overflow:hidden;"><div id="wrap"><div id="cols">${orderSlipHtml(order)}</div></div></div></body></html>`);
+</style></head><body><div id="clip" style="overflow:hidden;"><div id="wrap"><div id="cols">${orderSlipHtml(order, part)}</div></div></div></body></html>`);
   d.close();
   const run = ()=>{
     const wrap = d.getElementById("wrap");
@@ -2837,17 +2838,17 @@ html,body{margin:0; padding:0; background:#fff; font-family:Arial,Helvetica,sans
   setTimeout(run, 250);
 }
 
-function openOrderSlipModal(orderId){
+function openOrderSlipModal(orderId, part){
   const order = state.orders.find(o=>o.id===orderId);
   if(!order) return;
   showModal(`
     <div class="modal" style="position:relative; max-width:460px;">
       <button class="close-x" data-action="close-modal">✕</button>
-      <div id="printSlip">${orderSlipHtml(order)}</div>
+      <div id="printSlip">${orderSlipHtml(order, part)}</div>
       <button class="btn btn-primary" style="width:100%; margin-top:16px;" id="printSlipBtn">🖨️ Εκτύπωση</button>
     </div>
   `);
-  document.getElementById("printSlipBtn").addEventListener("click", ()=>printOrder(order));
+  document.getElementById("printSlipBtn").addEventListener("click", ()=>printOrder(order, part));
 }
 
 /* ---- store-to-store transfers: after submitting their own order, a
@@ -3053,25 +3054,28 @@ function openTransferFormModal(fromStore){
   });
 }
 
-function orderPreviewLines(order, limit){
+function orderPreviewLines(order, limit, part){
   limit = limit || 6;
   const lines = [];
+  const showMain = !part || part === "__main__";
   BOTTLE_TYPES.forEach(b=>{
+    if(!showMain) return;
     const qty = Number((order.bottles||{})[b.code]||0);
     if(qty>0){ const pv=Math.min(qty,Number((order.prevBottles||{})[b.code]||0)); lines.push(`${b.name} × ${qty}${pv>0?` (↩ ${pv} από προηγούμενη)`:""}`); }
   });
   const clients = NAMED_CLIENTS[order.store] || [];
   clients.forEach(name=>{
+    if(part && part !== name) return;
     const map = (order.namedClientBottles && order.namedClientBottles[name]) || {};
     BOTTLE_TYPES.forEach(b=>{
       const qty = Number(map[b.code]||0);
-      if(qty>0){ const pv=Math.min(qty,Number(((order.prevNamedClientBottles||{})[name]||{})[b.code]||0)); lines.push(`${b.name} (${name}) × ${qty}${pv>0?` (↩ ${pv} από προηγούμενη)`:""}`); }
+      if(qty>0){ const pv=Math.min(qty,Number(((order.prevNamedClientBottles||{})[name]||{})[b.code]||0)); lines.push(`${b.name}${part ? "" : " ("+name+")"} × ${qty}${pv>0?` (↩ ${pv} από προηγούμενη)`:""}`); }
     });
   });
-  (order.products||[]).forEach(p=>{
+  (showMain ? (order.products||[]) : []).forEach(p=>{
     lines.push(`${p.fromPrevious?"↩ Από προηγούμενη: ":""}${p.company?p.company+" — ":""}${p.name} × ${p.qty}`);
   });
-  (order.extinguishers||[]).forEach(e=>{
+  (showMain ? (order.extinguishers||[]) : []).forEach(e=>{
     lines.push(`${e.fromPrevious?"↩ Από προηγούμενη: ":""}${e.customerName||e.name||""} × ${e.qty}`);
   });
   const shown = lines.slice(0, limit);
@@ -3154,13 +3158,21 @@ function renderOrdersTab(){
       <div class="section-head">
         <h2>Εκκρεμείς παραγγελίες Ρέθυμνο, Χανιά</h2>
       </div>
-      ${pending.length ? `<div class="pending-grid">${pending.map(o=>{
-        const {shown, extra} = orderPreviewLines(o, 6);
+      ${pending.length ? `<div class="pending-grid">${pending.flatMap(o=>{
+        const clients = (NAMED_CLIENTS[o.store] || []).filter(n=>namedClientBottleTotal(o,n)>0);
+        const parts = [{part:"__main__", title:o.storeName}, ...clients.map(n=>({part:n, title:`${o.storeName} — ${n}`}))];
+        return parts.map(pt=>{
+        const isMain = pt.part === "__main__";
+        const {shown, extra} = orderPreviewLines(o, 6, pt.part);
+        if(isMain && !shown.length && clients.length) return ""; // η κύρια παραγγελία είναι κενή: δείξε μόνο τους πελάτες
+        const meta = isMain
+          ? `${(o.products||[]).length} προϊόντα αποθήκης · ${Object.values(o.bottles||{}).filter(v=>v>0).length} τύποι φιαλών · ${(o.extinguishers||[]).length} πυροσβεστήρες`
+          : `Φιάλες: ${namedClientBottleTotal(o, pt.part)} τεμ.`;
         return `
         <div class="order-card">
-          <h3 style="cursor:pointer;" data-action="order-open" data-order="${o.id}">${esc(o.storeName)}</h3>
+          <h3 style="cursor:pointer;" data-action="order-open" data-order="${o.id}">${esc(pt.title)}</h3>
           <div class="order-meta" style="cursor:pointer;" data-action="order-open" data-order="${o.id}">
-            ${(o.products||[]).length} προϊόντα αποθήκης · ${Object.values(o.bottles||{}).filter(v=>v>0).length} τύποι φιαλών · ${(o.extinguishers||[]).length} πυροσβεστήρες
+            ${meta}
             ${o.createdAt ? " · " + new Date(o.createdAt).toLocaleString("el-GR") : ""}
           </div>
           ${shown.length ? `
@@ -3169,12 +3181,13 @@ function renderOrdersTab(){
             ${extra>0 ? `<div style="color:var(--text-faint); font-style:italic;">+${extra} ακόμα…</div>` : ""}
           </div>` : ""}
           <div style="display:flex; gap:6px; margin-top:12px;">
-            <button class="btn btn-ghost" style="flex:1; padding:8px 4px; font-size:12px;" data-action="open-order-slip" data-order="${o.id}">🖨️ Δελτίο</button>
+            <button class="btn btn-ghost" style="flex:1; padding:8px 4px; font-size:12px;" data-action="open-order-slip" data-order="${o.id}" data-part="${esc(pt.part)}">🖨️ Δελτίο</button>
             <button class="btn btn-primary" style="flex:1; padding:8px 4px; font-size:12px;" data-action="order-complete" data-order="${o.id}">✓ Αποστολή</button>
-            <button class="btn btn-danger" style="flex:1; padding:8px 4px; font-size:12px;" data-action="order-delete" data-order="${o.id}">🗑️ Διαγραφή</button>
+            ${isMain ? `<button class="btn btn-danger" style="flex:1; padding:8px 4px; font-size:12px;" data-action="order-delete" data-order="${o.id}">🗑️ Διαγραφή</button>` : ""}
           </div>
         </div>
-      `;}).join("")}</div>` : emptyStateHtml("Δεν υπάρχουν εκκρεμείς παραγγελίες αυτή τη στιγμή.")}
+      `;}).join("");
+      }).join("")}</div>` : emptyStateHtml("Δεν υπάρχουν εκκρεμείς παραγγελίες αυτή τη στιγμή.")}
     `;
   }
 }
